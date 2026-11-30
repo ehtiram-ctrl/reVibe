@@ -157,8 +157,18 @@ export default function Home() {
         vfParts.push(`crop=iw*0.94:ih*0.94,scale=iw:ih,eq=contrast=${c}:brightness=0.015:saturation=1.08,noise=alls=2:allf=t,setpts=0.97*PTS`);
         af = "asetrate=44100*1.025,aresample=44100,atempo=1.005";
       } else {
-        const c = (1.09 + Number(jitter)).toFixed(3);
-        vfParts.push(`crop=iw*0.92:ih*0.92,scale=iw:ih,hue=h=3:s=1.12,eq=contrast=${c}:brightness=0.02,noise=alls=3:allf=t,setpts=0.96*PTS`);
+        const c = (1.11 + Number(jitter)).toFixed(3);
+        vfParts.push(
+          "rotate=0.008:ow=rotw(0.008):oh=roth(0.008)",
+          "crop=iw*0.91:ih*0.91:(iw-ow)/2+sin(t*1.5)*2:(ih-oh)/2+cos(t*1.5)*2",
+          "scale=iw:ih",
+          "unsharp=5:5:0.7:5:5:0.0",
+          "hue=h=4:s=1.15",
+          `eq=contrast=${c}:brightness=0.02:gamma=1.03`,
+          "vignette=PI/6",
+          "noise=alls=3:allf=t",
+          "setpts=0.96*PTS"
+        );
         af = "asetrate=44100*1.035,aresample=44100,atempo=1.006";
       }
 
