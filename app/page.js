@@ -249,7 +249,11 @@ export default function Home() {
 
       // Ekstra Səs Effektləri
       if (bassBoost) {
-        afParts.push("bass=g=6:f=110:w=0.6");
+        afParts.push(
+          "equalizer=f=55:width_type=o:width=1.2:g=9",
+          "equalizer=f=110:width_type=o:width=1.0:g=6",
+          "alimiter=limit=0.95"
+        );
       }
       if (audioDenoise) {
         afParts.push("afftdn=nf=-25");
