@@ -58,12 +58,42 @@ const LOG_STEPS = [
   "COLOR_LUT → CALIBRATED",
 ];
 
+const HASHTAG_PACKS = {
+  futbol: {
+    label: "⚽ Futbol",
+    tags: "#futboledit #keşfet #football #edit #tiktokfutbol #fyp #viral #skills #gol #içeriküretici",
+  },
+  araba: {
+    label: "🏎️ Araba",
+    tags: "#arabaedit #bmw #caredit #keşfet #phonk #nightdrive #fyp #drift #modifiye #viral",
+  },
+  edit: {
+    label: "🎬 Edit / CapCut",
+    tags: "#capcutedit #edit #keşfet #tiktokizlenme #alightmotion #fyp #viral #edits #keşfetteyiz",
+  },
+  genel: {
+    label: "🔥 Genel Keşfet",
+    tags: "#keşfet #keşfetteyiz #fyp #viral #tiktok #reels #shorts #trending #içeriküretici",
+  },
+};
+
 export default function Home() {
   const [videoFile, setVideoFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [mode, setMode] = useState("medium");
   const [flipHorizontal, setFlipHorizontal] = useState(false);
   const [smoothFps, setSmoothFps] = useState(false);
+
+  // Apple Dock & Glassmorphism Bölmə State-ləri
+  const [activeDrawer, setActiveDrawer] = useState(null); // "filters" | "audio" | "tags" | null
+  const [colorPreset, setColorPreset] = useState("none"); // "none" | "hdr" | "moody" | "cinema"
+  const [blurBg916, setBlurBg916] = useState(false);
+  const [bassBoost, setBassBoost] = useState(false);
+  const [audioDenoise, setAudioDenoise] = useState(false);
+  const [speedMultiplier, setSpeedMultiplier] = useState(1); // 0.85 | 1 | 1.15
+  const [tagCategory, setTagCategory] = useState("futbol");
+  const [copiedTag, setCopiedTag] = useState(false);
+
   const [status, setStatus] = useState("idle");
   const [progress, setProgress] = useState(0);
   const [logIndex, setLogIndex] = useState(0);
@@ -79,6 +109,9 @@ export default function Home() {
 
   const isMax = mode === "max";
 
+  const hasActiveFilters = colorPreset !== "none" || blurBg916;
+  const hasActiveAudio = bassBoost || audioDenoise || speedMultiplier !== 1;
+
   useEffect(() => {
     if (status !== "processing") return;
     const timer = setInterval(() => {
@@ -86,6 +119,16 @@ export default function Home() {
     }, 750);
     return () => clearInterval(timer);
   }, [status]);
+
+  const toggleDrawer = (drawerName) => {
+    setActiveDrawer((prev) => (prev === drawerName ? null : drawerName));
+  };
+
+  const handleCopyTags = () => {
+    navigator.clipboard.writeText(HASHTAG_PACKS[tagCategory].tags);
+    setCopiedTag(true);
+    setTimeout(() => setCopiedTag(false), 1800);
+  };
 
   const handleFileChange = (file) => {
     if (!file) return;
@@ -128,6 +171,7 @@ export default function Home() {
     try {
       setErrorMsg("");
       setOutputUrl(null);
+      setActiveDrawer(null);
       setProgress(1);
 
       const ffmpeg = await loadFFmpeg();
@@ -138,26 +182,30 @@ export default function Home() {
 
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
-      // Hər emalda iz qalmaması üçün mikro təsadüfi sapma
       const jitter = (Math.random() * 0.006 - 0.003).toFixed(4);
 
       let vfParts = [];
-      let af = "";
+      let afParts = [];
+      let basePts = 0.98;
 
       if (mode === "light") {
         const c = (1.02 + Number(jitter)).toFixed(3);
-        vfParts.push(`crop=iw*0.98:ih*0.98,scale=iw:ih,eq=contrast=${c}:saturation=1.03,setpts=0.99*PTS`);
-        af = "atempo=1.01";
+        basePts = 0.99;
+        vfParts.push(`crop=iw*0.98:ih*0.98,scale=iw:ih,eq=contrast=${c}:saturation=1.03`);
+        afParts.push(`atempo=${(1.01 * speedMultiplier).toFixed(4)}`);
       } else if (mode === "medium") {
         const c = (1.04 + Number(jitter)).toFixed(3);
-        vfParts.push(`crop=iw*0.96:ih*0.96,scale=iw:ih,eq=contrast=${c}:brightness=0.01:saturation=1.06,setpts=0.98*PTS`);
-        af = "asetrate=44100*1.015,aresample=44100,atempo=1.005";
+        basePts = 0.98;
+        vfParts.push(`crop=iw*0.96:ih*0.96,scale=iw:ih,eq=contrast=${c}:brightness=0.01:saturation=1.06`);
+        afParts.push(`asetrate=44100*1.015,aresample=44100,atempo=${(1.005 * speedMultiplier).toFixed(4)}`);
       } else if (mode === "deep") {
         const c = (1.06 + Number(jitter)).toFixed(3);
-        vfParts.push(`crop=iw*0.94:ih*0.94,scale=iw:ih,eq=contrast=${c}:brightness=0.015:saturation=1.08,noise=alls=2:allf=t,setpts=0.97*PTS`);
-        af = "asetrate=44100*1.025,aresample=44100,atempo=1.005";
+        basePts = 0.97;
+        vfParts.push(`crop=iw*0.94:ih*0.94,scale=iw:ih,eq=contrast=${c}:brightness=0.015:saturation=1.08,noise=alls=2:allf=t`);
+        afParts.push(`asetrate=44100*1.025,aresample=44100,atempo=${(1.005 * speedMultiplier).toFixed(4)}`);
       } else {
         const c = (1.11 + Number(jitter)).toFixed(3);
+        basePts = 0.96;
         vfParts.push(
           "rotate=0.008:ow=rotw(0.008):oh=roth(0.008)",
           "crop=iw*0.91:ih*0.91:(iw-ow)/2+sin(t*1.5)*2:(ih-oh)/2+cos(t*1.5)*2",
@@ -166,11 +214,23 @@ export default function Home() {
           "hue=h=4:s=1.15",
           `eq=contrast=${c}:brightness=0.02:gamma=1.03`,
           "vignette=PI/6",
-          "noise=alls=3:allf=t",
-          "setpts=0.96*PTS"
+          "noise=alls=3:allf=t"
         );
-        af = "asetrate=44100*1.035,aresample=44100,atempo=1.006";
+        afParts.push(`asetrate=44100*1.035,aresample=44100,atempo=${(1.006 * speedMultiplier).toFixed(4)}`);
       }
+
+      // Ekstra Rəng Paketləri
+      if (colorPreset === "hdr") {
+        vfParts.push("eq=contrast=1.14:saturation=1.24:brightness=0.01,unsharp=5:5:0.75:5:5:0.0");
+      } else if (colorPreset === "moody") {
+        vfParts.push("colorbalance=bs=0.05:bm=0.03:bh=0.02,eq=contrast=1.16:brightness=-0.02:saturation=0.94");
+      } else if (colorPreset === "cinema") {
+        vfParts.push("colorbalance=rs=0.06:gs=0.02:bs=-0.03,eq=contrast=1.08:saturation=1.08");
+      }
+
+      // Sürət tənzimləməsi
+      const finalPts = (basePts / speedMultiplier).toFixed(4);
+      vfParts.push(`setpts=${finalPts}*PTS`);
 
       if (flipHorizontal) {
         vfParts.push("hflip");
@@ -180,6 +240,21 @@ export default function Home() {
         vfParts.push("fps=60");
       }
 
+      // 9:16 Blur Arka Plan (TikTok / Reels Auto-Fit)
+      if (blurBg916) {
+        vfParts.push(
+          "split[bg][fg];[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:5[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease[fgb];[bgb][fgb]overlay=(W-w)/2:(H-h)/2,setsar=1"
+        );
+      }
+
+      // Ekstra Səs Effektləri
+      if (bassBoost) {
+        afParts.push("bass=g=6:f=110:w=0.6");
+      }
+      if (audioDenoise) {
+        afParts.push("afftdn=nf=-25");
+      }
+
       await ffmpeg.exec([
         "-i", inputName,
         "-map_metadata", "-1",
@@ -187,7 +262,7 @@ export default function Home() {
         "-flags:v", "+bitexact",
         "-flags:a", "+bitexact",
         "-vf", vfParts.join(","),
-        "-af", af,
+        "-af", afParts.join(","),
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-crf", "23",
@@ -231,8 +306,33 @@ export default function Home() {
 
   const isWorking = status === "loading-ffmpeg" || status === "processing";
 
+  // Hansı düyməyə basılıbsa, panelin həmin düymədən çıxması üçün origin nöqtəsi
+  const drawerOriginClass =
+    activeDrawer === "filters"
+      ? "origin-top-left"
+      : activeDrawer === "audio"
+      ? "origin-top"
+      : "origin-top-right";
+
   return (
     <main className="min-h-screen bg-[#060908] text-zinc-100 flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden">
+      {/* Apple Spring Pop-Out Animasiyası */}
+      <style jsx global>{`
+        @keyframes macPopOut {
+          0% {
+            opacity: 0;
+            transform: scale(0.84) translateY(-8px);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+          }
+        }
+        .animate-mac-pop {
+          animation: macPopOut 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+      `}</style>
+
       <div
         className={`absolute top-[-15%] left-1/2 -translate-x-1/2 w-[520px] h-[320px] blur-[130px] rounded-full pointer-events-none transition-colors duration-500 ${
           isMax ? "bg-red-500/15" : "bg-emerald-500/10"
@@ -429,7 +529,7 @@ export default function Home() {
         )}
 
         {/* Seviye Seçimi (4 Düymə: Hafif, Orta, Güçlü, MAX) */}
-        <div className="grid grid-cols-4 gap-1.5 mb-3">
+        <div className="grid grid-cols-4 gap-1.5 mb-2.5">
           {[
             { id: "light", title: "Hafif", desc: "Doğal" },
             { id: "medium", title: "Orta", desc: "Önerilen" },
@@ -477,7 +577,7 @@ export default function Home() {
         </div>
 
         {/* Ekstra Hızlı Seçenekler (Ayna & 60 FPS) */}
-        <div className="grid grid-cols-2 gap-2 mb-5">
+        <div className="grid grid-cols-2 gap-2 mb-2.5">
           <button
             type="button"
             disabled={isWorking}
@@ -506,6 +606,256 @@ export default function Home() {
             <span>60 FPS</span>
           </button>
         </div>
+
+        {/* Apple Dock Üslubunda 3 Yan-Yana Bölmə Düyməsi */}
+        <div className="grid grid-cols-3 gap-1.5 mb-3">
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={() => toggleDrawer("filters")}
+            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
+              activeDrawer === "filters"
+                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
+                : hasActiveFilters
+                ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
+                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+            }`}
+          >
+            <span>🎨</span>
+            <span>Filtreler</span>
+            {hasActiveFilters && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={() => toggleDrawer("audio")}
+            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
+              activeDrawer === "audio"
+                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
+                : hasActiveAudio
+                ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
+                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+            }`}
+          >
+            <span>🔊</span>
+            <span>Ses & Hız</span>
+            {hasActiveAudio && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={() => toggleDrawer("tags")}
+            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
+              activeDrawer === "tags"
+                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
+                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+            }`}
+          >
+            <span>#️⃣</span>
+            <span>Etiketler</span>
+          </button>
+        </div>
+
+        {/* Apple Glassmorphism (Buzlu Şüşə) Açılan Bölmə */}
+        {activeDrawer && !isWorking && (
+          <div
+            key={activeDrawer}
+            className={`animate-mac-pop ${drawerOriginClass} mb-4 p-3.5 rounded-2xl bg-zinc-900/65 backdrop-blur-2xl backdrop-saturate-150 border border-white/15 ring-1 ring-inset ring-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.65)]`}
+          >
+            {/* 1. FİLTRELER & FORMAT */}
+            {activeDrawer === "filters" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
+                    Renk Paketi (LUT)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDrawer(null)}
+                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { id: "none", label: "Normal" },
+                    { id: "hdr", label: "4K HDR" },
+                    { id: "moody", label: "Dark" },
+                    { id: "cinema", label: "Cinema" },
+                  ].map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setColorPreset(preset.id)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
+                        colorPreset === preset.id
+                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200 shadow-sm"
+                          : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pt-1 border-t border-white/10 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium text-zinc-200">
+                      9:16 Blur Arka Plan
+                    </div>
+                    <div className="text-[10px] text-zinc-400">
+                      Yatay videoları TikTok/Reels formatına uyarlar
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBlurBg916((v) => !v)}
+                    className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
+                      blurBg916 ? "bg-emerald-500" : "bg-white/15"
+                    }`}
+                  >
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        blurBg916 ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 2. SES & HIZ */}
+            {activeDrawer === "audio" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
+                    Ses & Video Hızı
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDrawer(null)}
+                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBassBoost((v) => !v)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+                      bassBoost
+                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                    }`}
+                  >
+                    <span>🔊 Bass Boost</span>
+                    <span className="text-[10px] opacity-80">
+                      {bassBoost ? "Açık" : "Kapalı"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAudioDenoise((v) => !v)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+                      audioDenoise
+                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                    }`}
+                  >
+                    <span>🎙️ Gürültü Sil</span>
+                    <span className="text-[10px] opacity-80">
+                      {audioDenoise ? "Açık" : "Kapalı"}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="pt-1 border-t border-white/10">
+                  <div className="text-[11px] text-zinc-400 mb-1.5">
+                    Oynatma Hızı
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { val: 0.85, label: "0.85x (Yavaş)" },
+                      { val: 1, label: "1.0x (Normal)" },
+                      { val: 1.15, label: "1.15x (Hızlı)" },
+                    ].map((sp) => (
+                      <button
+                        key={sp.val}
+                        type="button"
+                        onClick={() => setSpeedMultiplier(sp.val)}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
+                          speedMultiplier === sp.val
+                            ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                            : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. HAZIR KEŞFET ETİKETLERİ */}
+            {activeDrawer === "tags" && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
+                    Keşfet Hashtag Üretici
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDrawer(null)}
+                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1">
+                  {Object.entries(HASHTAG_PACKS).map(([key, item]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setTagCategory(key)}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-medium border transition cursor-pointer ${
+                        tagCategory === key
+                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                          : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 text-[11px] text-zinc-300 leading-relaxed select-all">
+                  {HASHTAG_PACKS[tagCategory].tags}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyTags}
+                  className="w-full py-2 rounded-xl bg-white/15 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition cursor-pointer"
+                >
+                  {copiedTag ? "✓ Kopyalandı!" : "Etiketleri Kopyala"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Başlat Butonu */}
         {status !== "done" && (
