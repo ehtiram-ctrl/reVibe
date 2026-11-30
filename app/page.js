@@ -237,7 +237,11 @@ export default function Home() {
       }
 
       if (smoothFps) {
-        vfParts.push("fps=60");
+        vfParts.push(
+          "fps=60",
+          "scale='min(1080,iw)':-2:flags=lanczos",
+          "unsharp=5:5:0.45:5:5:0.0"
+        );
       }
 
       // 9:16 Blur Arka Plan (TikTok / Reels Auto-Fit)
@@ -259,7 +263,7 @@ export default function Home() {
         afParts.push("afftdn=nf=-25");
       }
 
-      await ffmpeg.exec([
+      const execArgs = [
         "-i", inputName,
         "-map_metadata", "-1",
         "-fflags", "+bitexact",
@@ -269,11 +273,18 @@ export default function Home() {
         "-af", afParts.join(","),
         "-c:v", "libx264",
         "-preset", "ultrafast",
-        "-crf", "23",
-        "-c:a", "aac",
-        "-b:a", "128k",
-        outputName,
-      ]);
+        "-pix_fmt", "yuv420p",
+      ];
+
+      if (smoothFps) {
+        execArgs.push("-vsync", "cfr", "-r", "60", "-b:v", "8M", "-maxrate", "10M", "-bufsize", "16M");
+      } else {
+        execArgs.push("-crf", "23");
+      }
+
+      execArgs.push("-c:a", "aac", "-b:a", "128k", outputName);
+
+      await ffmpeg.exec(execArgs);
 
       const data = await ffmpeg.readFile(outputName);
       const blob = new Blob([data.buffer], { type: "video/mp4" });
