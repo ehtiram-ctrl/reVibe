@@ -4,75 +4,111 @@ import { useState, useRef, useEffect } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 
-function MatrixRainOverlay({ isMax }) {
-  const canvasRef = useRef(null);
+const ICONS = {
+  upload: "M12 16V4m0 0L7 9m5-5l5 5M5 20h14",
+  swap: "M7 7h11m0 0l-3-3m3 3l-3 3M17 17H6m0 0l3-3m-3 3l3 3",
+  bolt: "M13 3L5 14h6l-1 7 8-11h-6l1-7z",
+  sliders: "M4 7h9m4 0h3M4 17h3m4 0h9M13 5v4m-6 6v4",
+  wave: "M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4",
+  hash: "M9 4L7 20M17 4l-2 16M4 9h16M3 15h16",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  refresh: "M4 12a8 8 0 0114-5.3M20 4v4h-4M20 12a8 8 0 01-14 5.3M4 20v-4h4",
+};
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-
-    canvas.width = canvas.offsetWidth;
-    canvas.height = canvas.offsetHeight;
-
-    const chars = "01アイウエオカキクケコABCDEF9876543210#$@";
-    const fontSize = 13;
-    const columns = Math.floor(canvas.width / fontSize);
-    const drops = Array(columns).fill(1);
-
-    const interval = setInterval(() => {
-      ctx.fillStyle = isMax ? "rgba(18, 2, 4, 0.18)" : "rgba(0, 15, 8, 0.18)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.fillStyle = isMax ? "#ef4444" : "#10b981";
-      ctx.font = `${fontSize}px monospace`;
-
-      for (let i = 0; i < drops.length; i++) {
-        const text = chars[Math.floor(Math.random() * chars.length)];
-        ctx.fillText(text, i * fontSize, drops[i] * fontSize);
-
-        if (drops[i] * fontSize > canvas.height && Math.random() > 0.96) {
-          drops[i] = 0;
-        }
-        drops[i]++;
-      }
-    }, 45);
-
-    return () => clearInterval(interval);
-  }, [isMax]);
-
+function Icon({ name, className = "w-4 h-4" }) {
   return (
-    <canvas
-      ref={canvasRef}
-      className="absolute inset-0 w-full h-full pointer-events-none opacity-80 mix-blend-screen"
-    />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+function Switch({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 cursor-pointer"
+      style={{ background: checked ? "var(--accent)" : "var(--s3)" }}
+    >
+      <span
+        className="absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200"
+        style={{ transform: checked ? "translateX(20px)" : "translateX(0)" }}
+      />
+    </button>
+  );
+}
+
+function Row({ title, hint, checked, onChange }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0">
+        <div className="text-[13.5px] font-bold">{title}</div>
+        {hint && (
+          <div className="text-[12px] mt-0.5" style={{ color: "var(--mu)" }}>
+            {hint}
+          </div>
+        )}
+      </div>
+      <Switch checked={checked} onChange={onChange} label={title} />
+    </div>
+  );
+}
+
+function Chip({ active, onClick, disabled, className = "", children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-bold transition active:scale-[0.96] cursor-pointer disabled:opacity-50 ${className}`}
+      style={{
+        background: active ? "var(--soft)" : "var(--s2)",
+        color: active ? "var(--accent)" : "var(--mu)",
+      }}
+    >
+      {children}
+    </button>
   );
 }
 
 const LOG_STEPS = [
-  "METADATA_STRIP → OK",
-  "ENCODER_SIG → WIPED",
-  "HASH_SIGNATURE → RESET",
-  "FRAME_MATRIX → SHIFTED",
-  "AUDIO_PITCH → MODIFIED",
-  "BEAT_SYNC → CALIBRATED",
+  "Dosya bilgileri temizleniyor",
+  "Kodlayıcı imzası siliniyor",
+  "Video yeniden kodlanıyor",
+  "Kareler yenileniyor",
+  "Ses ayarlanıyor",
+  "Ritim eşleniyor",
 ];
 
 const HASHTAG_PACKS = {
   futbol: {
-    label: "⚽ Futbol",
+    label: "Futbol",
     tags: "#futboledit #keşfet #football #edit #tiktokfutbol #fyp #viral #skills #gol #içeriküretici",
   },
   araba: {
-    label: "🏎️ Araba",
+    label: "Araba",
     tags: "#arabaedit #bmw #caredit #keşfet #phonk #nightdrive #fyp #drift #modifiye #viral",
   },
   edit: {
-    label: "🎬 Edit / CapCut",
+    label: "Edit / CapCut",
     tags: "#capcutedit #edit #keşfet #tiktokizlenme #alightmotion #fyp #viral #edits #keşfetteyiz",
   },
   genel: {
-    label: "🔥 Genel Keşfet",
+    label: "Genel keşfet",
     tags: "#keşfet #keşfetteyiz #fyp #viral #tiktok #reels #shorts #trending #içeriküretici",
   },
 };
@@ -468,98 +504,119 @@ export default function Home() {
 
   const isWorking = status === "loading-ffmpeg" || status === "processing";
 
-  const drawerOriginClass =
-    activeDrawer === "filters"
-      ? "origin-top-left"
-      : activeDrawer === "audio"
-      ? "origin-top"
-      : "origin-top-right";
+  const levels = [
+    { id: "light", title: "Hafif", desc: "Doğal" },
+    { id: "medium", title: "Orta", desc: "Önerilen" },
+    { id: "deep", title: "Güçlü", desc: "Yüksek" },
+    { id: "max", title: "MAX", desc: "Ekstrem" },
+  ];
+  const levelIdx = levels.findIndex((l) => l.id === mode);
+  const canStart = !!videoFile && !isWorking;
+  const muted = { color: "var(--mu)" };
+
+  const theme = {
+    "--bg": "#16151c",
+    "--s1": "#1f1d29",
+    "--s2": "#2a2736",
+    "--s3": "#383349",
+    "--tx": "#f2eef8",
+    "--mu": "#a59fb8",
+    "--accent-ink": "#1b1626",
+    "--accent": isMax ? "#ff8fa8" : "#b9a8ff",
+    "--soft": isMax ? "rgba(255,143,168,.16)" : "rgba(185,168,255,.16)",
+    background: "var(--bg)",
+    color: "var(--tx)",
+  };
+
+  const tabs = [
+    { id: "filters", label: "Görüntü", icon: "sliders", on: hasActiveFilters },
+    { id: "audio", label: "Ses ve hız", icon: "wave", on: hasActiveAudio },
+    { id: "tags", label: "Etiketler", icon: "hash", on: false },
+  ];
 
   return (
-    <main className="min-h-screen bg-[#060908] text-zinc-100 flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden">
-      {/* Apple Spring Pop-Out Animasiyası */}
+    <main
+      className="rv-root min-h-screen flex flex-col justify-between p-4 sm:p-6"
+      style={theme}
+    >
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap"
+      />
       <style jsx global>{`
-        @keyframes macPopOut {
-          0% {
+        .rv-root {
+          font-family: "Nunito", system-ui, sans-serif;
+        }
+        .rv-in {
+          animation: rvIn 0.22s ease-out;
+        }
+        @keyframes rvIn {
+          from {
             opacity: 0;
-            transform: scale(0.84) translateY(-8px);
+            transform: translateY(6px);
           }
-          100% {
+          to {
             opacity: 1;
-            transform: scale(1) translateY(0);
+            transform: none;
           }
         }
-        .animate-mac-pop {
-          animation: macPopOut 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        .rv-root button:focus-visible,
+        .rv-root a:focus-visible {
+          outline: 2px solid var(--accent);
+          outline-offset: 2px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .rv-in {
+            animation: none;
+          }
+          .rv-root * {
+            transition-duration: 0.01ms !important;
+          }
         }
       `}</style>
 
-      <div
-        className={`absolute top-[-15%] left-1/2 -translate-x-1/2 w-[520px] h-[320px] blur-[130px] rounded-full pointer-events-none transition-colors duration-500 ${
-          isMax ? "bg-red-500/15" : "bg-emerald-500/10"
-        }`}
-      />
-
-      {/* Minimalist Üst Bar */}
-      <header className="w-full max-w-md mx-auto flex items-center justify-between pt-1 pb-4 relative z-10">
-        <div className="flex items-center gap-2">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 64 64"
-            className="w-7 h-7 rounded-lg shadow-md shadow-emerald-500/20 shrink-0"
-          >
-            <defs>
-              <linearGradient
-                id="revibeTopGrad"
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="100%"
-              >
-                <stop offset="0%" stopColor="#34d399" />
-                <stop offset="100%" stopColor="#0d9488" />
-              </linearGradient>
-            </defs>
-            <rect width="64" height="64" rx="16" fill="url(#revibeTopGrad)" />
+      <header className="w-full max-w-md mx-auto flex items-center justify-between pt-1 pb-5">
+        <div className="flex items-center gap-2.5">
+          <svg viewBox="0 0 64 64" className="w-8 h-8" aria-hidden="true">
+            <rect width="64" height="64" rx="20" style={{ fill: "var(--accent)" }} />
             <path
               d="M21 45V19h13.5c5.2 0 8.5 3 8.5 7.6 0 3.6-2.1 6.3-5.4 7.1L44 45h-6.6l-5.6-10.4H27V45h-6zm6-15h7c2.1 0 3.3-1.1 3.3-2.9 0-1.8-1.2-2.9-3.3-2.9h-7V30z"
-              fill="#060908"
-            />
-            <path
-              d="M47 17l3.5 3.5-3.5 3.5"
-              fill="none"
-              stroke="#060908"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              style={{ fill: "var(--accent-ink)" }}
             />
           </svg>
-          <span className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-200 to-emerald-400 bg-clip-text text-transparent">
-            ReVibe
-          </span>
+          <span className="text-[19px] font-extrabold tracking-tight">ReVibe</span>
         </div>
-
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-800 text-[11px] text-zinc-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>100% Gizli • Tarayıcıda İşlenir</span>
-        </div>
+        <span
+          className="text-[12px] font-semibold px-3 py-1.5 rounded-full"
+          style={{ background: "var(--s1)", ...muted }}
+        >
+          Tarayıcıda işlenir
+        </span>
       </header>
 
-      {/* Ana Kart */}
-      <div
-        className={`w-full max-w-md mx-auto bg-zinc-900/80 backdrop-blur-xl border rounded-3xl p-5 sm:p-6 relative z-10 my-auto transition-all duration-300 ${
-          isMax
-            ? "border-red-500/30 shadow-[0_0_50px_rgba(239,68,68,0.1)]"
-            : "border-zinc-800/90 shadow-[0_0_50px_rgba(16,185,129,0.07)]"
-        }`}
+      <section
+        className="w-full max-w-md mx-auto my-auto rounded-[32px] p-4 sm:p-5"
+        style={{
+          background: "var(--s1)",
+          boxShadow: "0 24px 60px -28px rgba(0,0,0,.6)",
+        }}
       >
-        {/* Video Alanı */}
+        {/* Video alanı */}
         {!previewUrl ? (
-          <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-zinc-700/80 hover:border-emerald-500/70 rounded-2xl cursor-pointer bg-zinc-950/60 transition group mb-5">
-            <div className="w-11 h-11 rounded-full bg-zinc-900 border border-zinc-800 group-hover:border-emerald-500/40 flex items-center justify-center mb-2.5 transition">
-              <span className="text-emerald-400 text-lg">↑</span>
-            </div>
-            <p className="text-sm font-semibold text-zinc-200">Video Seç</p>
+          <label
+            className="flex flex-col items-center justify-center h-52 rounded-3xl cursor-pointer transition active:scale-[0.99] mb-4"
+            style={{ background: "var(--s2)" }}
+          >
+            <span
+              className="grid place-items-center w-14 h-14 rounded-full mb-3"
+              style={{ background: "var(--soft)", color: "var(--accent)" }}
+            >
+              <Icon name="upload" className="w-6 h-6" />
+            </span>
+            <span className="text-[15px] font-bold">Video seç</span>
+            <span className="text-[12.5px] mt-1" style={muted}>
+              Dosya cihazında kalır
+            </span>
             <input
               type="file"
               accept="video/mp4,video/*"
@@ -568,11 +625,14 @@ export default function Home() {
             />
           </label>
         ) : (
-          <div className="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden bg-black border border-zinc-800 mb-5 flex items-center justify-center select-none">
+          <div
+            className="relative w-full h-64 sm:h-72 rounded-3xl overflow-hidden mb-4 grid place-items-center select-none"
+            style={{ background: "#0f0e14" }}
+          >
             {status === "done" && outputUrl ? (
               <div
                 onClick={syncPlayPause}
-                className="relative w-full h-full cursor-pointer group"
+                className="relative w-full h-full cursor-pointer"
                 title="Oynat / Duraklat"
               >
                 <video
@@ -582,9 +642,8 @@ export default function Home() {
                   playsInline
                   autoPlay
                   muted
-                  className="absolute inset-0 w-full h-full object-contain bg-black"
+                  className="absolute inset-0 w-full h-full object-contain"
                 />
-
                 <div
                   className="absolute inset-0 overflow-hidden"
                   style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
@@ -596,31 +655,38 @@ export default function Home() {
                     playsInline
                     autoPlay
                     muted
-                    className="w-full h-full object-contain bg-black"
+                    className="w-full h-full object-contain"
                   />
                 </div>
-
                 <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.9)] pointer-events-none"
+                  className="absolute top-0 bottom-0 w-[3px] -translate-x-1/2 bg-white/90 pointer-events-none"
                   style={{ left: `${sliderPos}%` }}
                 >
-                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-zinc-950 border-2 border-emerald-400 flex items-center justify-center text-[10px] text-emerald-400 font-bold shadow-lg">
-                    ⇄
-                  </div>
+                  <span
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 grid place-items-center w-9 h-9 rounded-full bg-white shadow-lg"
+                    style={{ color: "var(--accent-ink)" }}
+                  >
+                    <Icon name="swap" className="w-4 h-4" />
+                  </span>
                 </div>
-
-                <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-zinc-950/80 text-[10px] font-medium text-zinc-300 border border-zinc-800 pointer-events-none">
+                <span
+                  className="absolute top-3 left-3 px-3 py-1 rounded-full text-[12px] font-bold pointer-events-none backdrop-blur-md"
+                  style={{ background: "rgba(22,21,28,.7)" }}
+                >
                   Önce
                 </span>
-                <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-emerald-500/20 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30 pointer-events-none">
+                <span
+                  className="absolute top-3 right-3 px-3 py-1 rounded-full text-[12px] font-bold pointer-events-none"
+                  style={{ background: "var(--accent)", color: "var(--accent-ink)" }}
+                >
                   ReVibe
                 </span>
-
                 <input
                   type="range"
                   min={0}
                   max={100}
                   value={sliderPos}
+                  aria-label="Önce ve sonra karşılaştırma"
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setSliderPos(Number(e.target.value))}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-20"
@@ -634,53 +700,56 @@ export default function Home() {
                   playsInline
                   className={`w-full h-full object-contain transition-all duration-500 ${
                     isWorking
-                      ? "opacity-35 blur-[2px] scale-[1.01]"
-                      : `opacity-80 ${flipHorizontal ? "-scale-x-100" : ""}`
+                      ? "opacity-30 blur-[3px]"
+                      : flipHorizontal
+                      ? "-scale-x-100"
+                      : ""
                   }`}
                 />
 
                 {isWorking && (
-                  <div
-                    className={`absolute bottom-0 left-0 right-0 border-t-2 transition-all duration-300 ease-out ${
-                      isMax
-                        ? "bg-gradient-to-t from-red-600/55 via-red-500/35 to-red-400/20 border-red-400 shadow-[0_-8px_25px_rgba(239,68,68,0.5)]"
-                        : "bg-gradient-to-t from-emerald-600/55 via-emerald-500/35 to-emerald-400/20 border-emerald-400 shadow-[0_-8px_25px_rgba(16,185,129,0.5)]"
-                    }`}
-                    style={{ height: `${progress}%` }}
-                  />
-                )}
-
-                {isWorking && <MatrixRainOverlay isMax={isMax} />}
-
-                {isWorking && (
-                  <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-                    <div
-                      className={`px-5 py-3 rounded-2xl bg-zinc-950/85 backdrop-blur-md border text-center shadow-xl min-w-[180px] ${
-                        isMax ? "border-red-500/40" : "border-emerald-500/40"
-                      }`}
-                    >
-                      <div
-                        className={`text-2xl font-mono font-bold ${
-                          isMax ? "text-red-400" : "text-emerald-400"
-                        }`}
-                      >
-                        {status === "loading-ffmpeg" ? "..." : `${progress}%`}
-                      </div>
-                      <div
-                        className={`text-[10px] font-mono mt-1 tracking-wider ${
-                          isMax ? "text-red-300/80" : "text-emerald-300/80"
-                        }`}
-                      >
-                        {status === "loading-ffmpeg"
-                          ? "ENGINE_BOOT..."
-                          : LOG_STEPS[logIndex]}
-                      </div>
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 pointer-events-none">
+                    <div className="relative w-20 h-20">
+                      <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90">
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="19"
+                          fill="none"
+                          strokeWidth="3.5"
+                          stroke="rgba(255,255,255,.14)"
+                        />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="19"
+                          fill="none"
+                          strokeWidth="3.5"
+                          strokeLinecap="round"
+                          stroke="var(--accent)"
+                          strokeDasharray="119.4"
+                          strokeDashoffset={119.4 * (1 - progress / 100)}
+                          style={{ transition: "stroke-dashoffset .3s ease" }}
+                        />
+                      </svg>
+                      <span className="absolute inset-0 grid place-items-center text-[17px] font-extrabold tabular-nums">
+                        {status === "loading-ffmpeg" ? "…" : `${progress}%`}
+                      </span>
                     </div>
+                    <span className="text-[13px] font-semibold">
+                      {status === "loading-ffmpeg"
+                        ? "Motor hazırlanıyor"
+                        : LOG_STEPS[logIndex]}
+                    </span>
                   </div>
                 )}
 
                 {!isWorking && (
-                  <label className="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-zinc-950/80 hover:bg-zinc-900 border border-zinc-700 text-xs text-zinc-300 cursor-pointer backdrop-blur-md transition">
+                  <label
+                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-bold cursor-pointer backdrop-blur-md transition active:scale-95"
+                    style={{ background: "rgba(22,21,28,.7)" }}
+                  >
+                    <Icon name="refresh" className="w-3.5 h-3.5" />
                     Değiştir
                     <input
                       type="file"
@@ -695,47 +764,40 @@ export default function Home() {
           </div>
         )}
 
-        {/* Seviye Seçimi (4 Düymə: Hafif, Orta, Güçlü, MAX) */}
-        <div className="grid grid-cols-4 gap-1.5 mb-2.5">
-          {[
-            { id: "light", title: "Hafif", desc: "Doğal" },
-            { id: "medium", title: "Orta", desc: "Önerilen" },
-            { id: "deep", title: "Güçlü", desc: "Yüksek" },
-            { id: "max", title: "MAX", desc: "Ekstrem" },
-          ].map((item) => {
+        {/* Seviye seçimi */}
+        <div
+          role="radiogroup"
+          aria-label="Seviye"
+          className="relative grid grid-cols-4 p-1 rounded-full mb-3"
+          style={{ background: "var(--s2)" }}
+        >
+          <span
+            aria-hidden="true"
+            className="absolute top-1 bottom-1 left-1 rounded-full transition-all duration-300"
+            style={{
+              width: "calc((100% - 8px) / 4)",
+              transform: `translateX(${levelIdx * 100}%)`,
+              background: "var(--accent)",
+              transitionTimingFunction: "cubic-bezier(.3,1.2,.5,1)",
+            }}
+          />
+          {levels.map((item) => {
             const active = mode === item.id;
-            const isMaxBtn = item.id === "max";
-
-            let btnStyle =
-              "border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700";
-
-            if (active && isMaxBtn) {
-              btnStyle =
-                "border-red-500 bg-red-500/15 text-red-100 shadow-[0_0_22px_rgba(239,68,68,0.28)]";
-            } else if (active) {
-              btnStyle =
-                "border-emerald-500 bg-emerald-500/10 text-white shadow-[0_0_20px_rgba(16,185,129,0.12)]";
-            } else if (isMaxBtn) {
-              btnStyle =
-                "border-red-950/80 bg-zinc-950/60 text-red-400/80 hover:border-red-500/50";
-            }
-
             return (
               <button
                 key={item.id}
                 type="button"
+                role="radio"
+                aria-checked={active}
                 disabled={isWorking}
                 onClick={() => setMode(item.id)}
-                className={`py-2.5 px-1.5 rounded-xl border text-center transition cursor-pointer disabled:opacity-50 ${btnStyle}`}
+                className="relative z-10 py-2 rounded-full text-center transition-colors cursor-pointer disabled:opacity-60"
+                style={{ color: active ? "var(--accent-ink)" : "var(--mu)" }}
               >
-                <div className="text-xs sm:text-sm font-bold tracking-tight">
+                <div className="text-[13.5px] font-extrabold leading-tight">
                   {item.title}
                 </div>
-                <div
-                  className={`text-[10px] mt-0.5 ${
-                    active && isMaxBtn ? "text-red-300" : "opacity-70"
-                  }`}
-                >
+                <div className="text-[10.5px] font-semibold opacity-80">
                   {item.desc}
                 </div>
               </button>
@@ -743,359 +805,217 @@ export default function Home() {
           })}
         </div>
 
-        {/* Ekstra Hızlı Seçenekler (Ayna & 60 FPS) */}
-        <div className="grid grid-cols-2 gap-2 mb-2.5">
-          <button
-            type="button"
+        {/* Hızlı seçenekler */}
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <Chip
+            active={flipHorizontal}
             disabled={isWorking}
             onClick={() => setFlipHorizontal((v) => !v)}
-            className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
-              flipHorizontal
-                ? "border-emerald-500/70 bg-emerald-500/10 text-emerald-300"
-                : "border-zinc-800/90 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700"
-            }`}
           >
-            <span>⇄</span>
-            <span>Ayna (Flip)</span>
-          </button>
-
-          <button
-            type="button"
+            <Icon name="swap" />
+            Ayna
+          </Chip>
+          <Chip
+            active={smoothFps}
             disabled={isWorking}
             onClick={() => setSmoothFps((v) => !v)}
-            className={`py-2 px-3 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
-              smoothFps
-                ? "border-emerald-500/70 bg-emerald-500/10 text-emerald-300"
-                : "border-zinc-800/90 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700"
-            }`}
           >
-            <span>⚡</span>
-            <span>60 FPS Lock</span>
-          </button>
+            <Icon name="bolt" />
+            60 FPS
+          </Chip>
         </div>
 
-        {/* Apple Dock Üslubunda 3 Yan-Yana Bölmə Düyməsi */}
-        <div className="grid grid-cols-3 gap-1.5 mb-3">
-          <button
-            type="button"
-            disabled={isWorking}
-            onClick={() => toggleDrawer("filters")}
-            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
-              activeDrawer === "filters"
-                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
-                : hasActiveFilters
-                ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
-                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-            }`}
-          >
-            <span>🎨</span>
-            <span>Filtreler</span>
-            {hasActiveFilters && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={isWorking}
-            onClick={() => toggleDrawer("audio")}
-            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
-              activeDrawer === "audio"
-                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
-                : hasActiveAudio
-                ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300"
-                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-            }`}
-          >
-            <span>🔊</span>
-            <span>Ses & Hız</span>
-            {hasActiveAudio && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={isWorking}
-            onClick={() => toggleDrawer("tags")}
-            className={`relative py-2 px-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
-              activeDrawer === "tags"
-                ? "bg-white/15 border-white/30 text-white scale-[1.03] shadow-lg"
-                : "bg-zinc-950/60 border-zinc-800/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-            }`}
-          >
-            <span>#️⃣</span>
-            <span>Etiketler</span>
-          </button>
+        {/* Ayar sekmeleri */}
+        <div className="grid grid-cols-3 gap-2">
+          {tabs.map((t) => {
+            const open = activeDrawer === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={isWorking}
+                onClick={() => toggleDrawer(t.id)}
+                aria-expanded={open}
+                className="relative inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[12.5px] font-bold transition active:scale-[0.97] cursor-pointer disabled:opacity-50"
+                style={{
+                  background: open ? "var(--s3)" : "var(--s2)",
+                  color: open ? "var(--tx)" : "var(--mu)",
+                }}
+              >
+                <Icon name={t.icon} />
+                {t.label}
+                {t.on && (
+                  <span
+                    className="absolute top-2 right-3 w-1.5 h-1.5 rounded-full"
+                    style={{ background: "var(--accent)" }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Apple Glassmorphism (Buzlu Şüşə) Açılan Bölmə */}
+        {/* Açılan panel */}
         {activeDrawer && !isWorking && (
           <div
             key={activeDrawer}
-            className={`animate-mac-pop ${drawerOriginClass} mb-4 p-3.5 rounded-2xl bg-zinc-900/65 backdrop-blur-2xl backdrop-saturate-150 border border-white/15 ring-1 ring-inset ring-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.65)]`}
+            className="rv-in mt-3 rounded-3xl p-4"
+            style={{ background: "var(--s2)" }}
           >
-            {/* 1. FİLTRELER & FORMAT */}
             {activeDrawer === "filters" && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
-                    Renk Paketi (LUT)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDrawer(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-4 gap-1.5">
+              <div>
+                <div className="text-[13px] font-bold mb-2.5">Renk paketi</div>
+                <div className="flex flex-wrap gap-2">
                   {[
                     { id: "none", label: "Normal" },
                     { id: "hdr", label: "4K HDR" },
                     { id: "moody", label: "Dark" },
                     { id: "cinema", label: "Cinema" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => setColorPreset(preset.id)}
-                      className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
-                        colorPreset === preset.id
-                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200 shadow-sm"
-                          : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
-                      }`}
+                  ].map((p) => (
+                    <Chip
+                      key={p.id}
+                      active={colorPreset === p.id}
+                      onClick={() => setColorPreset(p.id)}
+                      className="!bg-[var(--s1)]"
                     >
-                      {preset.label}
-                    </button>
+                      {p.label}
+                    </Chip>
                   ))}
                 </div>
-
-                <div className="pt-1 border-t border-white/10 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-medium text-zinc-200">
-                      9:16 Blur Arka Plan
-                    </div>
-                    <div className="text-[10px] text-zinc-400">
-                      Yatay videoları TikTok/Reels formatına uyarlar
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setBlurBg916((v) => !v)}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
-                      blurBg916 ? "bg-emerald-500" : "bg-white/15"
-                    }`}
-                  >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                        blurBg916 ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
+                <div className="mt-2">
+                  <Row
+                    title="9:16 bulanık arka plan"
+                    hint="Yatay videoyu TikTok ve Reels boyutuna sığdırır"
+                    checked={blurBg916}
+                    onChange={() => setBlurBg916((v) => !v)}
+                  />
                 </div>
               </div>
             )}
 
-            {/* 2. SES & HIZ */}
             {activeDrawer === "audio" && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
-                    Ses & Video Hızı
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDrawer(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {/* Beat-Sync Auto Edit */}
-                <button
-                  type="button"
-                  onClick={() => setBeatSync((v) => !v)}
-                  className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                    beatSync
-                      ? "bg-gradient-to-r from-emerald-500/25 to-teal-500/20 border-emerald-400/70 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
-                      : "bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span>⚡</span>
-                    <div className="text-left">
-                      <div>Beat-Sync Auto Edit</div>
-                      <div className="text-[10px] font-normal text-zinc-400">
-                        Müziğin bass vuruşlarına otomatik flash atar
-                      </div>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                      beatSync
-                        ? "bg-emerald-500 text-zinc-950"
-                        : "bg-white/10 text-zinc-400"
-                    }`}
-                  >
-                    {beatSync ? "AKTİF" : "KAPALI"}
-                  </span>
-                </button>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBassBoost((v) => !v)}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-medium flex items-center justify-between transition cursor-pointer ${
-                      bassBoost
-                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
-                    }`}
-                  >
-                    <span>🔊 Bass Boost</span>
-                    <span className="text-[10px] opacity-80">
-                      {bassBoost ? "Açık" : "Kapalı"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAudioDenoise((v) => !v)}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-medium flex items-center justify-between transition cursor-pointer ${
-                      audioDenoise
-                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
-                    }`}
-                  >
-                    <span>🎙️ Gürültü Sil</span>
-                    <span className="text-[10px] opacity-80">
-                      {audioDenoise ? "Açık" : "Kapalı"}
-                    </span>
-                  </button>
-                </div>
-
-                <div className="pt-1 border-t border-white/10">
-                  <div className="text-[11px] text-zinc-400 mb-1.5">
-                    Oynatma Hızı
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { val: 0.85, label: "0.85x (Yavaş)" },
-                      { val: 1, label: "1.0x (Normal)" },
-                      { val: 1.15, label: "1.15x (Hızlı)" },
-                    ].map((sp) => (
-                      <button
-                        key={sp.val}
-                        type="button"
-                        onClick={() => setSpeedMultiplier(sp.val)}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
-                          speedMultiplier === sp.val
-                            ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                            : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
-                        }`}
-                      >
-                        {sp.label}
-                      </button>
-                    ))}
-                  </div>
+              <div>
+                <Row
+                  title="Ritim eşleme"
+                  hint="Bass vuruşlarında otomatik flaş atar"
+                  checked={beatSync}
+                  onChange={() => setBeatSync((v) => !v)}
+                />
+                <Row
+                  title="Bass güçlendir"
+                  checked={bassBoost}
+                  onChange={() => setBassBoost((v) => !v)}
+                />
+                <Row
+                  title="Gürültüyü sil"
+                  checked={audioDenoise}
+                  onChange={() => setAudioDenoise((v) => !v)}
+                />
+                <div className="text-[13px] font-bold mt-3 mb-2.5">Oynatma hızı</div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { val: 0.85, label: "0.85x Yavaş" },
+                    { val: 1, label: "1x Normal" },
+                    { val: 1.15, label: "1.15x Hızlı" },
+                  ].map((sp) => (
+                    <Chip
+                      key={sp.val}
+                      active={speedMultiplier === sp.val}
+                      onClick={() => setSpeedMultiplier(sp.val)}
+                      className="!bg-[var(--s1)]"
+                    >
+                      {sp.label}
+                    </Chip>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* 3. HAZIR KEŞFET ETİKETLERİ */}
             {activeDrawer === "tags" && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">
-                    Keşfet Hashtag Üretici
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDrawer(null)}
-                    className="text-[11px] text-zinc-400 hover:text-white px-1.5 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-4 gap-1">
+              <div>
+                <div className="flex flex-wrap gap-2 mb-3">
                   {Object.entries(HASHTAG_PACKS).map(([key, item]) => (
-                    <button
+                    <Chip
                       key={key}
-                      type="button"
+                      active={tagCategory === key}
                       onClick={() => setTagCategory(key)}
-                      className={`py-1 px-1.5 rounded-lg text-[10px] font-medium border transition cursor-pointer ${
-                        tagCategory === key
-                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                          : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
-                      }`}
+                      className="!bg-[var(--s1)]"
                     >
                       {item.label}
-                    </button>
+                    </Chip>
                   ))}
                 </div>
-
-                <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 text-[11px] text-zinc-300 leading-relaxed select-all">
+                <div
+                  className="rounded-2xl p-3.5 text-[13px] leading-relaxed select-all"
+                  style={{ background: "var(--s1)", color: "var(--tx)" }}
+                >
                   {HASHTAG_PACKS[tagCategory].tags}
                 </div>
-
                 <button
                   type="button"
                   onClick={handleCopyTags}
-                  className="w-full py-2 rounded-xl bg-white/15 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition cursor-pointer"
+                  className="mt-3 w-full h-11 rounded-full text-[13.5px] font-bold transition active:scale-[0.98] cursor-pointer"
+                  style={{ background: "var(--s3)" }}
                 >
-                  {copiedTag ? "✓ Kopyalandı!" : "Etiketleri Kopyala"}
+                  {copiedTag ? "Kopyalandı" : "Etiketleri kopyala"}
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Başlat Butonu */}
+        {/* Başlat */}
         {status !== "done" && (
           <button
             onClick={handleProcess}
-            disabled={!videoFile || isWorking}
-            className={`w-full py-3.5 rounded-xl disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-500 font-bold transition shadow-lg disabled:shadow-none cursor-pointer ${
-              isMax
-                ? "bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white shadow-red-500/25"
-                : "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 shadow-emerald-500/20"
-            }`}
+            disabled={!canStart}
+            className="mt-4 w-full h-14 rounded-full text-[15px] font-extrabold transition active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed"
+            style={{
+              background: canStart || isWorking ? "var(--accent)" : "var(--s2)",
+              color: canStart || isWorking ? "var(--accent-ink)" : "var(--mu)",
+              opacity: isWorking ? 0.75 : 1,
+              boxShadow: canStart ? "0 12px 26px -12px var(--accent)" : "none",
+            }}
           >
             {status === "loading-ffmpeg"
-              ? "Hazırlanıyor..."
+              ? "Hazırlanıyor…"
               : status === "processing"
-              ? `İşleniyor... ${progress}%`
+              ? `İşleniyor ${progress}%`
               : isMax
-              ? "MAX Özgünleştir"
+              ? "MAX özgünleştir"
               : "Özgünleştir"}
           </button>
         )}
 
-        {/* Hata Mesajı */}
         {status === "error" && (
-          <p className="text-red-400 text-xs text-center mt-4">{errorMsg}</p>
+          <p className="mt-3 text-center text-[13px] font-semibold" style={{ color: "#ff9aa8" }}>
+            {errorMsg}
+          </p>
         )}
 
-        {/* Sonuç ve İndirme */}
+        {/* Sonuç */}
         {status === "done" && outputUrl && (
-          <div className="space-y-3.5">
-            <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 grid grid-cols-2 gap-2 text-xs">
-              <div className="text-emerald-400 flex items-center gap-1.5">
-                <span>✓</span> Metadata sıfırlandı
-              </div>
-              <div className="text-emerald-400 flex items-center gap-1.5">
-                <span>✓</span> Encoder imzası silindi
-              </div>
-              <div className="text-emerald-400 flex items-center gap-1.5">
-                <span>✓</span> Ses frekansı değişti
-              </div>
-              <div className="text-zinc-300 font-mono">
+          <div className="rv-in mt-4 space-y-3">
+            <div
+              className="rounded-3xl p-4 space-y-2 text-[13.5px] font-semibold"
+              style={{ background: "var(--s2)" }}
+            >
+              {["Metadata sıfırlandı", "Encoder imzası silindi", "Ses frekansı değişti"].map(
+                (t) => (
+                  <div key={t} className="flex items-center gap-2.5">
+                    <span
+                      className="grid place-items-center w-5 h-5 rounded-full"
+                      style={{ background: "var(--soft)", color: "var(--accent)" }}
+                    >
+                      <Icon name="check" className="w-3 h-3" />
+                    </span>
+                    {t}
+                  </div>
+                )
+              )}
+              <div className="pt-1 tabular-nums" style={muted}>
                 {(videoFile.size / (1024 * 1024)).toFixed(2)} MB →{" "}
-                <span className="text-emerald-400 font-bold">{outputSizeMB} MB</span>
+                <span style={{ color: "var(--tx)" }}>{outputSizeMB} MB</span>
               </div>
             </div>
 
@@ -1107,24 +1027,29 @@ export default function Home() {
                   setOutputUrl(null);
                   setProgress(0);
                 }}
-                className="px-4 py-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-semibold transition cursor-pointer"
+                className="h-14 px-6 rounded-full text-[14px] font-bold transition active:scale-[0.97] cursor-pointer"
+                style={{ background: "var(--s2)" }}
               >
                 Tekrar
               </button>
               <a
                 href={outputUrl}
                 download={outputFilename}
-                className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 text-center font-bold transition shadow-lg shadow-emerald-500/20"
+                className="flex-1 h-14 grid place-items-center rounded-full text-[15px] font-extrabold transition active:scale-[0.98]"
+                style={{
+                  background: "var(--accent)",
+                  color: "var(--accent-ink)",
+                  boxShadow: "0 12px 26px -12px var(--accent)",
+                }}
               >
-                Videoyu İndir
+                Videoyu indir
               </a>
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Minimalist Alt İmza */}
-      <footer className="w-full max-w-md mx-auto text-center pt-4 pb-1 text-[11px] text-zinc-600 relative z-10">
+      <footer className="w-full max-w-md mx-auto text-center pt-5 pb-1 text-[12px]" style={muted}>
         ReVibe • Tüm hakları saklıdır
       </footer>
     </main>
