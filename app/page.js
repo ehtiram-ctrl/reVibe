@@ -162,17 +162,17 @@ export default function Home() {
 
       const avgEnergy =
         energies.reduce((a, b) => a + b, 0) / (energies.length || 1);
-      const threshold = avgEnergy * 1.65;
+      const threshold = avgEnergy * 1.42; // Daha çox bass zərbəsi tutur
 
       const beatTimes = [];
-      let lastBeat = -0.5;
+      let lastBeat = -0.4;
 
       energies.forEach((energy, idx) => {
         const timeSec = idx * 0.05;
         if (
           energy > threshold &&
-          timeSec - lastBeat >= 0.38 &&
-          beatTimes.length < 28
+          timeSec - lastBeat >= 0.30 &&
+          beatTimes.length < 36
         ) {
           beatTimes.push(Number(timeSec.toFixed(2)));
           lastBeat = timeSec;
@@ -340,17 +340,31 @@ export default function Home() {
         );
       }
 
-      // Beat-Sync Auto Edit (Musiqi zərbəsinə görə ani Flash effekti)
+     // Beat-Sync Auto Edit (Güclü Flash + Sərt Zoom Punch + Shake)
       if (beatSync && detectedBeats.length > 0) {
-        const beatExpr = detectedBeats
+        const beatWindow = 0.16; // Effektin davametmə müddəti (saniyə)
+
+        // Zərbə anında 1-dən 0-a doğru azalan zərbə əmsalı (sönmə effekti üçün)
+        const decayExpr = detectedBeats
           .map((t) => {
             const adjT = Number((t * finalPts).toFixed(2));
-            return `between(t,${adjT},${(adjT + 0.11).toFixed(2)})`;
+            return `if(between(t,${adjT},${(adjT + beatWindow).toFixed(2)}), 1-(t-${adjT})/${beatWindow}, 0)`;
+          })
+          .join("+");
+
+        const activeBeatExpr = detectedBeats
+          .map((t) => {
+            const adjT = Number((t * finalPts).toFixed(2));
+            return `between(t,${adjT},${(adjT + beatWindow).toFixed(2)})`;
           })
           .join("+");
 
         vfParts.push(
-          `eq=brightness='if(${beatExpr},0.22,0)':contrast='if(${beatExpr},1.18,1)'`
+          // 1. Gözqamaşdıran Flash + Kontrast + Doyğunluq sıçrayışı (0.42 → 0-a sönür)
+          `eq=brightness='min(0.45,(${decayExpr})*0.42)':contrast='1+min(0.35,(${decayExpr})*0.32)':saturation='1+min(0.3,(${decayExpr})*0.25)'`,
+          // 2. Sərt Zoom Punch (16% yaxınlaşma) + 24px Kamera Titrəməsi (Shake)
+          `crop=w='if(${activeBeatExpr},iw*0.84,iw)':h='if(${activeBeatExpr},ih*0.84,ih)':x='if(${activeBeatExpr},(iw-ow)/2+sin(t*95)*24,0)':y='if(${activeBeatExpr},(ih-oh)/2+cos(t*95)*24,0)'`,
+          `scale=trunc(iw/2)*2:trunc(ih/2)*2:eval=frame`
         );
       }
 
