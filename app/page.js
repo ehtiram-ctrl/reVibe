@@ -55,7 +55,7 @@ const LOG_STEPS = [
   "HASH_SIGNATURE → RESET",
   "FRAME_MATRIX → SHIFTED",
   "AUDIO_PITCH → MODIFIED",
-  "COLOR_LUT → CALIBRATED",
+  "BEAT_SYNC → CALIBRATED",
 ];
 
 const HASHTAG_PACKS = {
@@ -88,6 +88,7 @@ export default function Home() {
   const [activeDrawer, setActiveDrawer] = useState(null); // "filters" | "audio" | "tags" | null
   const [colorPreset, setColorPreset] = useState("none"); // "none" | "hdr" | "moody" | "cinema"
   const [blurBg916, setBlurBg916] = useState(false);
+  const [beatSync, setBeatSync] = useState(false);
   const [bassBoost, setBassBoost] = useState(false);
   const [audioDenoise, setAudioDenoise] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(1); // 0.85 | 1 | 1.15
@@ -110,7 +111,8 @@ export default function Home() {
   const isMax = mode === "max";
 
   const hasActiveFilters = colorPreset !== "none" || blurBg916;
-  const hasActiveAudio = bassBoost || audioDenoise || speedMultiplier !== 1;
+  const hasActiveAudio =
+    beatSync || bassBoost || audioDenoise || speedMultiplier !== 1;
 
   useEffect(() => {
     if (status !== "processing") return;
@@ -119,6 +121,71 @@ export default function Home() {
     }, 750);
     return () => clearInterval(timer);
   }, [status]);
+
+  // Videodakı bass / kick zərbələrini (Beat Drop) tapan funksiya
+  const detectAudioBeats = async (file) => {
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+      const offlineCtx = new OfflineAudioContext(
+        1,
+        audioBuffer.length,
+        audioBuffer.sampleRate
+      );
+      const source = offlineCtx.createBufferSource();
+      source.buffer = audioBuffer;
+
+      const filter = offlineCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 140; // Yalnız 140 Hz altı bass zərbələri
+
+      source.connect(filter);
+      filter.connect(offlineCtx.destination);
+      source.start(0);
+
+      const filteredBuffer = await offlineCtx.startRendering();
+      const data = filteredBuffer.getChannelData(0);
+      const sampleRate = filteredBuffer.sampleRate;
+
+      const windowSize = Math.floor(sampleRate * 0.05);
+      const energies = [];
+      for (let i = 0; i < data.length; i += windowSize) {
+        let sum = 0;
+        for (let j = 0; j < windowSize && i + j < data.length; j++) {
+          sum += data[i + j] * data[i + j];
+        }
+        energies.push(Math.sqrt(sum / windowSize));
+      }
+
+      const avgEnergy =
+        energies.reduce((a, b) => a + b, 0) / (energies.length || 1);
+      const threshold = avgEnergy * 1.65;
+
+      const beatTimes = [];
+      let lastBeat = -0.5;
+
+      energies.forEach((energy, idx) => {
+        const timeSec = idx * 0.05;
+        if (
+          energy > threshold &&
+          timeSec - lastBeat >= 0.38 &&
+          beatTimes.length < 28
+        ) {
+          beatTimes.push(Number(timeSec.toFixed(2)));
+          lastBeat = timeSec;
+        }
+      });
+
+      await audioCtx.close();
+      return beatTimes;
+    } catch (e) {
+      console.warn("Beat analizi atlandı:", e);
+      return [];
+    }
+  };
 
   const toggleDrawer = (drawerName) => {
     setActiveDrawer((prev) => (prev === drawerName ? null : drawerName));
@@ -182,6 +249,11 @@ export default function Home() {
 
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
+      let detectedBeats = [];
+      if (beatSync) {
+        detectedBeats = await detectAudioBeats(videoFile);
+      }
+
       const jitter = (Math.random() * 0.006 - 0.003).toFixed(4);
 
       let vfParts = [];
@@ -191,18 +263,32 @@ export default function Home() {
       if (mode === "light") {
         const c = (1.02 + Number(jitter)).toFixed(3);
         basePts = 0.99;
-        vfParts.push(`crop=iw*0.98:ih*0.98,scale=iw:ih,eq=contrast=${c}:saturation=1.03`);
+        vfParts.push(
+          `crop=iw*0.98:ih*0.98,scale=iw:ih,eq=contrast=${c}:saturation=1.03`
+        );
         afParts.push(`atempo=${(1.01 * speedMultiplier).toFixed(4)}`);
       } else if (mode === "medium") {
         const c = (1.04 + Number(jitter)).toFixed(3);
         basePts = 0.98;
-        vfParts.push(`crop=iw*0.96:ih*0.96,scale=iw:ih,eq=contrast=${c}:brightness=0.01:saturation=1.06`);
-        afParts.push(`asetrate=44100*1.015,aresample=44100,atempo=${(1.005 * speedMultiplier).toFixed(4)}`);
+        vfParts.push(
+          `crop=iw*0.96:ih*0.96,scale=iw:ih,eq=contrast=${c}:brightness=0.01:saturation=1.06`
+        );
+        afParts.push(
+          `asetrate=44100*1.015,aresample=44100,atempo=${(
+            1.005 * speedMultiplier
+          ).toFixed(4)}`
+        );
       } else if (mode === "deep") {
         const c = (1.06 + Number(jitter)).toFixed(3);
         basePts = 0.97;
-        vfParts.push(`crop=iw*0.94:ih*0.94,scale=iw:ih,eq=contrast=${c}:brightness=0.015:saturation=1.08,noise=alls=2:allf=t`);
-        afParts.push(`asetrate=44100*1.025,aresample=44100,atempo=${(1.005 * speedMultiplier).toFixed(4)}`);
+        vfParts.push(
+          `crop=iw*0.94:ih*0.94,scale=iw:ih,eq=contrast=${c}:brightness=0.015:saturation=1.08,noise=alls=2:allf=t`
+        );
+        afParts.push(
+          `asetrate=44100*1.025,aresample=44100,atempo=${(
+            1.005 * speedMultiplier
+          ).toFixed(4)}`
+        );
       } else {
         const c = (1.11 + Number(jitter)).toFixed(3);
         basePts = 0.96;
@@ -216,16 +302,26 @@ export default function Home() {
           "vignette=PI/6",
           "noise=alls=3:allf=t"
         );
-        afParts.push(`asetrate=44100*1.035,aresample=44100,atempo=${(1.006 * speedMultiplier).toFixed(4)}`);
+        afParts.push(
+          `asetrate=44100*1.035,aresample=44100,atempo=${(
+            1.006 * speedMultiplier
+          ).toFixed(4)}`
+        );
       }
 
       // Ekstra Rəng Paketləri
       if (colorPreset === "hdr") {
-        vfParts.push("eq=contrast=1.14:saturation=1.24:brightness=0.01,unsharp=5:5:0.75:5:5:0.0");
+        vfParts.push(
+          "eq=contrast=1.14:saturation=1.24:brightness=0.01,unsharp=5:5:0.75:5:5:0.0"
+        );
       } else if (colorPreset === "moody") {
-        vfParts.push("colorbalance=bs=0.05:bm=0.03:bh=0.02,eq=contrast=1.16:brightness=-0.02:saturation=0.94");
+        vfParts.push(
+          "colorbalance=bs=0.05:bm=0.03:bh=0.02,eq=contrast=1.16:brightness=-0.02:saturation=0.94"
+        );
       } else if (colorPreset === "cinema") {
-        vfParts.push("colorbalance=rs=0.06:gs=0.02:bs=-0.03,eq=contrast=1.08:saturation=1.08");
+        vfParts.push(
+          "colorbalance=rs=0.06:gs=0.02:bs=-0.03,eq=contrast=1.08:saturation=1.08"
+        );
       }
 
       // Sürət tənzimləməsi
@@ -241,6 +337,20 @@ export default function Home() {
           "fps=60",
           "scale='min(1080,iw)':-2:flags=lanczos",
           "unsharp=5:5:0.45:5:5:0.0"
+        );
+      }
+
+      // Beat-Sync Auto Edit (Musiqi zərbəsinə görə ani Flash effekti)
+      if (beatSync && detectedBeats.length > 0) {
+        const beatExpr = detectedBeats
+          .map((t) => {
+            const adjT = Number((t * finalPts).toFixed(2));
+            return `between(t,${adjT},${(adjT + 0.11).toFixed(2)})`;
+          })
+          .join("+");
+
+        vfParts.push(
+          `eq=brightness='if(${beatExpr},0.22,0)':contrast='if(${beatExpr},1.18,1)'`
         );
       }
 
@@ -264,20 +374,41 @@ export default function Home() {
       }
 
       const execArgs = [
-        "-i", inputName,
-        "-map_metadata", "-1",
-        "-fflags", "+bitexact",
-        "-flags:v", "+bitexact",
-        "-flags:a", "+bitexact",
-        "-vf", vfParts.join(","),
-        "-af", afParts.join(","),
-        "-c:v", "libx264",
-        "-preset", "ultrafast",
-        "-pix_fmt", "yuv420p",
+        "-i",
+        inputName,
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:v",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-vf",
+        vfParts.join(","),
+        "-af",
+        afParts.join(","),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
       ];
 
       if (smoothFps) {
-        execArgs.push("-vsync", "cfr", "-r", "60", "-b:v", "8M", "-maxrate", "10M", "-bufsize", "16M");
+        execArgs.push(
+          "-vsync",
+          "cfr",
+          "-r",
+          "60",
+          "-b:v",
+          "8M",
+          "-maxrate",
+          "10M",
+          "-bufsize",
+          "16M"
+        );
       } else {
         execArgs.push("-crf", "23");
       }
@@ -300,7 +431,9 @@ export default function Home() {
       setStatus("done");
     } catch (err) {
       console.error(err);
-      setErrorMsg("İşlem sırasında hata oluştu. Farklı bir .mp4 dosyası deneyin.");
+      setErrorMsg(
+        "İşlem sırasında hata oluştu. Farklı bir .mp4 dosyası deneyin."
+      );
       setStatus("error");
     }
   };
@@ -321,7 +454,6 @@ export default function Home() {
 
   const isWorking = status === "loading-ffmpeg" || status === "processing";
 
-  // Hansı düyməyə basılıbsa, panelin həmin düymədən çıxması üçün origin nöqtəsi
   const drawerOriginClass =
     activeDrawer === "filters"
       ? "origin-top-left"
@@ -363,7 +495,13 @@ export default function Home() {
             className="w-7 h-7 rounded-lg shadow-md shadow-emerald-500/20 shrink-0"
           >
             <defs>
-              <linearGradient id="revibeTopGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <linearGradient
+                id="revibeTopGrad"
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="100%"
+              >
                 <stop offset="0%" stopColor="#34d399" />
                 <stop offset="100%" stopColor="#0d9488" />
               </linearGradient>
@@ -618,7 +756,7 @@ export default function Home() {
             }`}
           >
             <span>⚡</span>
-            <span>60 FPS</span>
+            <span>60 FPS Lock</span>
           </button>
         </div>
 
@@ -762,6 +900,36 @@ export default function Home() {
                     ✕
                   </button>
                 </div>
+
+                {/* Beat-Sync Auto Edit */}
+                <button
+                  type="button"
+                  onClick={() => setBeatSync((v) => !v)}
+                  className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                    beatSync
+                      ? "bg-gradient-to-r from-emerald-500/25 to-teal-500/20 border-emerald-400/70 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.2)]"
+                      : "bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span>⚡</span>
+                    <div className="text-left">
+                      <div>Beat-Sync Auto Edit</div>
+                      <div className="text-[10px] font-normal text-zinc-400">
+                        Müziğin bass vuruşlarına otomatik flash atar
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                      beatSync
+                        ? "bg-emerald-500 text-zinc-950"
+                        : "bg-white/10 text-zinc-400"
+                    }`}
+                  >
+                    {beatSync ? "AKTİF" : "KAPALI"}
+                  </span>
+                </button>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
